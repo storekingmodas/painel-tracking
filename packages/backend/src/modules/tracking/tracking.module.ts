@@ -4,6 +4,8 @@ import { TrackingController } from './tracking.controller';
 import { TrackingIngestService } from './tracking-ingest.service';
 import { TrackingService } from './tracking.service';
 import { VisitorMatchingService } from './visitor-matching.service';
+import { TrackingPagesController } from './tracking-pages.controller';
+import { TrackingPagesService } from './tracking-pages.service';
 import { MetaCapiModule } from '../meta-capi/meta-capi.module';
 
 /**
@@ -16,8 +18,8 @@ import { MetaCapiModule } from '../meta-capi/meta-capi.module';
  */
 @Module({
   imports: [MetaCapiModule],
-  controllers: [TrackingCollectController, TrackingController],
-  providers: [TrackingIngestService, TrackingService, VisitorMatchingService],
+  controllers: [TrackingCollectController, TrackingController, TrackingPagesController],
+  providers: [TrackingIngestService, TrackingService, VisitorMatchingService, TrackingPagesService],
   exports: [VisitorMatchingService],
 })
 export class TrackingModule {}

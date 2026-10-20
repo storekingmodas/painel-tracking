@@ -59,6 +59,7 @@ const Sales = lazyWithReload(() => import("./pages/Sales"));
 const Integrations = lazyWithReload(() => import("./pages/Integrations"));
 const Products = lazyWithReload(() => import("./pages/Products"));
 const AbTest = lazyWithReload(() => import("./pages/AbTest"));
+const PixelsPages = lazyWithReload(() => import("./pages/PixelsPages"));
 const Settings = lazyWithReload(() => import("./pages/Settings"));
 const Financial = lazyWithReload(() => import("./pages/Financial"));
 const Rules = lazyWithReload(() => import("./pages/Rules"));
@@ -132,6 +133,7 @@ const App = () => (
                         <Route path="/integrations" element={<ProtectedRoute><Integrations /></ProtectedRoute>} />
                         <Route path="/products" element={<ProtectedRoute><Products /></ProtectedRoute>} />
                         <Route path="/ab-test" element={<ProtectedRoute><AbTest /></ProtectedRoute>} />
+                        <Route path="/pixels" element={<ProtectedRoute><PixelsPages /></ProtectedRoute>} />
                         <Route path="/financial" element={<ProtectedRoute><Financial /></ProtectedRoute>} />
                         <Route path="/rules" element={<ProtectedRoute><Rules /></ProtectedRoute>} />
                         <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />

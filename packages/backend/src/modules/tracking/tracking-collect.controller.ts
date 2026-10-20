@@ -5,6 +5,10 @@ import { TrackingIngestService } from './tracking-ingest.service';
 import { CollectBatch, isBot, parseCollectBody } from './collect-payload';
 import { buildTrackerScript, NOOP_TRACKER_SCRIPT } from './tracker-script';
 import { MetaCapiService, WebEventInput } from '../meta-capi/meta-capi.service';
+import { TrackingPagesService } from './tracking-pages.service';
+
+/** Resposta quando a tabela de páginas não pôde ser consultada: usa a reserva do site. */
+const RESERVA_SCRIPT = 'window.__stlReserva&&window.__stlReserva();';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HOST = /^[a-z0-9.-]+(:\d{1,5})?$/i;
@@ -87,15 +91,43 @@ export class TrackingCollectController {
   constructor(
     private readonly ingestService: TrackingIngestService,
     private readonly capi: MetaCapiService,
+    private readonly pages: TrackingPagesService,
   ) {}
 
+  /**
+   * O rastreio da área. Duas formas de dizer qual área:
+   *  - `tid=<área>`: o mapa fixo no cabeçalho do site (forma antiga, segue valendo);
+   *  - `site=<chave>&page=<slug>`: a tabela "Pixels e páginas" do painel diz.
+   *    Sem conseguir consultar a tabela, devolve um script que chama a reserva
+   *    do código do site (o mapa fixo que ele carrega junto) — o rastreio não
+   *    para por causa de uma consulta que falhou.
+   */
   @Get('tracker.js')
   async trackerScript(
     @Query('tid') tid: string | undefined,
+    @Query('site') site: string | undefined,
+    @Query('page') page: string | undefined,
     @Req() req: FastifyRequest,
     @Res() res: FastifyReply,
   ): Promise<void> {
     res.header('Content-Type', 'application/javascript; charset=utf-8');
+
+    if (!tid && site && page) {
+      const resolved = await this.pages.resolve(site, page);
+      if (resolved === undefined) {
+        res.header('Cache-Control', 'no-store');
+        res.status(200).send(RESERVA_SCRIPT);
+        return;
+      }
+      if (resolved === null) {
+        // Página não cadastrada: nada carrega. Cache curto, para uma página
+        // recém-cadastrada passar a valer em pouco tempo.
+        res.header('Cache-Control', 'public, max-age=60');
+        res.status(200).send(NOOP_TRACKER_SCRIPT);
+        return;
+      }
+      tid = resolved;
+    }
 
     const workspaceId = tid?.trim().toLowerCase() ?? '';
     const valid = UUID.test(workspaceId);
