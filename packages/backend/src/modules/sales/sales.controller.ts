@@ -68,4 +68,16 @@ export class SalesController {
     }
     return this.salesService.getDistinctProductNames(userId, workspaceId);
   }
+
+  /** Campanhas da área para o filtro de Vendas: id interno e nome, só do banco. */
+  @Get('campaigns')
+  async getCampaignOptions(
+    @CurrentUser('id') userId: string,
+    @Query('workspace_id') workspaceId?: string,
+  ) {
+    if (!workspaceId) {
+      throw new BadRequestException('workspace_id is required');
+    }
+    return this.salesService.getCampaignOptions(userId, workspaceId);
+  }
 }

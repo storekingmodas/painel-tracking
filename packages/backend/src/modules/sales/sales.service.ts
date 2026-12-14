@@ -453,6 +453,25 @@ export class SalesService {
     };
   }
 
+  /**
+   * Opções do filtro de campanha em Vendas. O id é o interno (campaigns.id),
+   * o mesmo que sales.campaign_id guarda — o filtro compara com ele. Antes a
+   * tela usava a lista ao vivo do Facebook, que traz o id do Facebook (nunca
+   * casava) e custava chamadas à Graph API a cada abertura. (Vindo do TRACK 3.0.)
+   */
+  async getCampaignOptions(userId: string, workspaceId: string): Promise<{ id: string; name: string }[]> {
+    const { data, error } = await this.supabase
+      .getClient()
+      .from('campaigns')
+      .select('id, name')
+      .eq('user_id', userId)
+      .eq('workspace_id', workspaceId)
+      .order('name', { ascending: true })
+      .limit(2000);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as { id: string; name: string }[];
+  }
+
   async getDistinctProductNames(userId: string, workspaceId: string): Promise<string[]> {
     const client = this.supabase.getClient();
     const PAGE = 1000; // PostgREST default cap; iterate until exhausted.

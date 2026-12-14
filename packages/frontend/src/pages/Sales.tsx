@@ -8,7 +8,7 @@ import { RefreshCw, Database, Upload } from 'lucide-react';
 import { useSales, type SaleWithDetails, type SalesFilters as SalesFilterArgs } from '@/hooks/useSales';
 import { useSalesSummary } from '@/hooks/useSalesSummary';
 import { useSalesProducts } from '@/hooks/useSalesProducts';
-import { useCampaigns } from '@/hooks/useCampaigns';
+import { useSalesCampaigns } from '@/hooks/useSalesCampaigns';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 import { format, startOfDay, endOfDay } from 'date-fns';
@@ -84,7 +84,7 @@ export default function Sales() {
 
   const { summary, loading: summaryLoading } = useSalesSummary(sharedFilters);
   const { products: productsList } = useSalesProducts();
-  const { campaigns } = useCampaigns();
+  const { campaigns } = useSalesCampaigns();
 
   // Fetch ad spend when date range changes (for net revenue calc on cards).
   useEffect(() => {
