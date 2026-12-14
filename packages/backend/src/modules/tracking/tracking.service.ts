@@ -1,6 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { SupabaseService } from '../../shared/services/supabase.service';
 import { toExclusiveEndDate, toStartOfDayUTC } from '../../shared/helpers/date-range';
+import {
+  buildCustomerJourneys,
+  CreativeSpendRow,
+  JourneysRpc,
+  mergeCreativeSpend,
+} from './journey-attribution';
 
 export interface RangeQuery {
   from?: string;
@@ -28,6 +34,9 @@ interface StatsRpc {
 }
 
 const DEFAULT_RANGE_DAYS = 7;
+
+/** Quantos dias antes da compra uma visita ainda entra na jornada. */
+const JOURNEY_LOOKBACK_DAYS = 30;
 
 /** Percentual com uma casa, sem dividir por zero. */
 function pct(part: number, whole: number): number {
@@ -233,15 +242,52 @@ export class TrackingService {
    * "Todo período" começa na primeira sessão registrada: começar em 2015,
    * como no Dashboard, geraria milhares de dias vazios no gráfico.
    */
-  private async resolveRange(workspaceId: string, range: RangeQuery): Promise<{ from: string; to: string }> {
+  /**
+   * Jornada de cada comprador do período e o crédito de cada criativo
+   * (last click, assistência e contribuição). Ver journey-attribution.ts.
+   * Sem área = "Todos os nichos". (TRACK 3.0)
+   */
+  async getCustomerJourneys(userId: string, workspaceId: string | undefined, range: RangeQuery) {
+    const { from, to } = await this.resolveRange(workspaceId, range);
+    const client = this.supabase.getClient();
+    const [journeysRes, spendRes] = await Promise.all([
+      client.rpc('tracking_customer_journeys', {
+        p_user_id: userId,
+        p_workspace_id: workspaceId ?? null,
+        p_from: from,
+        p_to: to,
+        p_lookback_days: JOURNEY_LOOKBACK_DAYS,
+        p_limit: 1000,
+      }),
+      client.rpc('tracking_creative_spend', {
+        p_user_id: userId,
+        p_workspace_id: workspaceId ?? null,
+        p_from: from,
+        p_to: to,
+      }),
+    ]);
+    if (journeysRes.error) throw new Error(journeysRes.error.message);
+    if (!journeysRes.data) throw new NotFoundException('Area nao encontrada');
+    if (spendRes.error) throw new Error(spendRes.error.message);
+
+    const result = buildCustomerJourneys(journeysRes.data as JourneysRpc);
+    return {
+      lookbackDays: JOURNEY_LOOKBACK_DAYS,
+      ...result,
+      creatives: mergeCreativeSpend(result.creatives, (spendRes.data ?? []) as CreativeSpendRow[]),
+    };
+  }
+
+  private async resolveRange(workspaceId: string | undefined, range: RangeQuery): Promise<{ from: string; to: string }> {
     const today = todayInSaoPaulo();
 
     if (range.period === 'all') {
-      const { data } = await this.supabase
+      let first_q = this.supabase
         .getClient()
         .from('tracking_sessions')
-        .select('started_at')
-        .eq('workspace_id', workspaceId)
+        .select('started_at');
+      if (workspaceId) first_q = first_q.eq('workspace_id', workspaceId);
+      const { data } = await first_q
         .order('started_at', { ascending: true })
         .limit(1)
         .maybeSingle();

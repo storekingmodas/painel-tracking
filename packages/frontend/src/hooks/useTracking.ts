@@ -99,6 +99,70 @@ export type SaleJourney =
       }[];
     };
 
+/** Espelha journey-attribution.ts no backend. */
+export type JourneyTouchRole = 'last_click' | 'assist' | 'repeat' | 'none';
+
+export interface JourneyTouch {
+  sessionId: string;
+  startedAt: string;
+  creativeKey: string | null;
+  creativeName: string | null;
+  campaignName: string | null;
+  source: string;
+  landingPage: string | null;
+  deviceType: string | null;
+  hadCheckoutClick: boolean;
+  isPurchaseSession: boolean;
+  role: JourneyTouchRole;
+}
+
+export interface CustomerJourney {
+  orderKey: string;
+  soldAt: string;
+  amount: number;
+  items: number;
+  customerName: string | null;
+  productName: string | null;
+  matchMethod: string | null;
+  lastClickCreative: string | null;
+  creatives: string[];
+  hoursToPurchase: number | null;
+  touches: JourneyTouch[];
+}
+
+export interface CreativeContribution {
+  key: string;
+  name: string;
+  campaignName: string | null;
+  lastClickSales: number;
+  lastClickRevenue: number;
+  assistedSales: number;
+  assistedRevenue: number;
+  linearSales: number;
+  linearRevenue: number;
+  touches: number;
+  impressions: number;
+  spend: number;
+  metaPurchases: number;
+  roasLastClick: number | null;
+  roasTotal: number | null;
+}
+
+export interface CustomerJourneysResponse {
+  lookbackDays: number;
+  summary: {
+    totalOrders: number;
+    trackedOrders: number;
+    trackedRevenue: number;
+    ordersWithCreative: number;
+    multiCreativeOrders: number;
+    averageTouches: number;
+    averageHoursToPurchase: number | null;
+  };
+  creatives: CreativeContribution[];
+  journeys: CustomerJourney[];
+}
+
 // ---------------------------------------------------------------------------
 // Hooks
 // ---------------------------------------------------------------------------
@@ -220,4 +284,28 @@ export function formatDuration(seconds: number | null | undefined): string {
 export function formatPercent(value: number | null | undefined): string {
   if (value == null) return '—';
   return `${value.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+}
+
+/** Jornada de cada comprador do período e o crédito de cada criativo. */
+export function useCustomerJourneys(dateRange: DateRange) {
+  const { activeWorkspaceId } = useWorkspaceContext();
+  const { refetchSignal } = useRefetch();
+
+  const query = useQuery<CustomerJourneysResponse, Error>({
+    queryKey: ['customer-journeys', activeWorkspaceId, rangeKey(dateRange), refetchSignal],
+    enabled: !!activeWorkspaceId,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+    retry: false,
+    queryFn: () =>
+      api.get<CustomerJourneysResponse>(
+        `/tracking/customer-journeys?${rangeParams(activeWorkspaceId!, dateRange)}`,
+      ),
+  });
+
+  return {
+    data: query.data ?? null,
+    loading: query.isLoading,
+    error: query.error?.message ?? null,
+  };
 }

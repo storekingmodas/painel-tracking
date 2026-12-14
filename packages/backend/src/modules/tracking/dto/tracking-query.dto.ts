@@ -27,3 +27,22 @@ export class TrackingStatusQueryDto {
   @IsUUID()
   workspace_id!: string;
 }
+
+/** Jornada do cliente: sem workspace_id = "Todos os nichos". */
+export class JourneysQueryDto {
+  @IsOptional()
+  @IsUUID()
+  workspace_id?: string;
+
+  @IsOptional()
+  @IsString()
+  from?: string;
+
+  @IsOptional()
+  @IsString()
+  to?: string;
+
+  @IsOptional()
+  @IsString()
+  period?: string;
+}

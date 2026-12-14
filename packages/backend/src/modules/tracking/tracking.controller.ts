@@ -3,6 +3,7 @@ import { AuthGuard } from '../../common/guards/auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TrackingService } from './tracking.service';
 import {
+  JourneysQueryDto,
   TrackingBreakdownQueryDto,
   TrackingQueryDto,
   TrackingStatusQueryDto,
@@ -37,6 +38,12 @@ export class TrackingController {
   @Get('status')
   getStatus(@CurrentUser('id') userId: string, @Query() query: TrackingStatusQueryDto) {
     return this.trackingService.getStatus(userId, query.workspace_id);
+  }
+
+  /** Jornada de cada comprador do período e o crédito de cada criativo. */
+  @Get('customer-journeys')
+  getCustomerJourneys(@CurrentUser('id') userId: string, @Query() query: JourneysQueryDto) {
+    return this.trackingService.getCustomerJourneys(userId, query.workspace_id, query);
   }
 
   /** Jornada do comprador de uma venda. */

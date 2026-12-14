@@ -20,6 +20,7 @@ import {
   FlaskConical,
   Radar,
   Gauge,
+  Route as RouteIcon,
 } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -43,6 +44,7 @@ const navGroups = [
     title: 'Rastreio',
     items: [
       { to: '/tracking', icon: Users, label: 'Eventos' },
+      { to: '/journey', icon: RouteIcon, label: 'Jornada do cliente' },
       { to: '/pixels', icon: Radar, label: 'Pixels e páginas' },
       { to: '/ab-test', icon: FlaskConical, label: 'Teste A/B' },
     ],
