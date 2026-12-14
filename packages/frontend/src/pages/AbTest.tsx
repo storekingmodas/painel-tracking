@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { AlertTriangle, Copy, FlaskConical } from 'lucide-react';
 import { DashboardLayout } from '@/components/DashboardLayout';
+import { AbTabs } from '@/components/ab-tests/AbTabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -250,6 +251,7 @@ export default function AbTest() {
   return (
     <DashboardLayout>
       <div className="space-y-6 animate-sentinel-in">
+        <AbTabs />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-xl font-semibold text-foreground">Teste A/B de checkout</h1>

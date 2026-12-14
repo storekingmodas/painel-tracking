@@ -70,7 +70,31 @@ export interface CollectBatch {
   fbp: string | null;
   fbc: string | null;
   events: CollectEvent[];
+  /** Sorteios A/B desta página (só no primeiro envio de uma página em teste). */
+  ab?: AbAssignment[];
 }
+
+export interface AbAssignment {
+  test_id: string;
+  variant_id: string;
+}
+
+/** Uma página raramente roda mais de um teste; 10 é folga. */
+const MAX_AB_PER_BATCH = 10;
+
+/** { id do teste: id da variante } → lista. O RPC confere se o par existe e está rodando. */
+function abAssignments(value: unknown): AbAssignment[] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+  const out: AbAssignment[] = [];
+  for (const [test, variant] of Object.entries(value as Record<string, unknown>)) {
+    const testId = uuid(test);
+    const variantId = uuid(variant);
+    if (testId && variantId) out.push({ test_id: testId, variant_id: variantId });
+    if (out.length >= MAX_AB_PER_BATCH) break;
+  }
+  return out;
+}
+
 
 /** Marcação do Meta sem preencher ({{placement}}...): não é dado. */
 const RAW_PLACEHOLDER = /\{\{|%7B%7B/i;
@@ -229,7 +253,10 @@ export function parseCollectBody(body: unknown): CollectBatch | null {
   const screen = text(b.sr, 11);
   const language = text(b.lang, 35);
 
+  const ab = abAssignments(b.ab);
+
   return {
+    ...(ab.length ? { ab } : {}),
     workspaceId,
     visitorId,
     sessionId,

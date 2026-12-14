@@ -65,6 +65,8 @@ const Financial = lazyWithReload(() => import("./pages/Financial"));
 const UsageLimits = lazyWithReload(() => import("./pages/UsageLimits"));
 const CustomerJourney = lazyWithReload(() => import("./pages/CustomerJourney"));
 const Heatmap = lazyWithReload(() => import("./pages/Heatmap"));
+const AbPageTests = lazyWithReload(() => import("./pages/AbPageTests"));
+const AbPageTestDetail = lazyWithReload(() => import("./pages/AbPageTestDetail"));
 const Rules = lazyWithReload(() => import("./pages/Rules"));
 const Tracking = lazyWithReload(() => import("./pages/Tracking"));
 const Terms = lazyWithReload(() => import("./pages/Terms"));
@@ -136,6 +138,8 @@ const App = () => (
                         <Route path="/integrations" element={<ProtectedRoute><Integrations /></ProtectedRoute>} />
                         <Route path="/products" element={<ProtectedRoute><Products /></ProtectedRoute>} />
                         <Route path="/ab-test" element={<ProtectedRoute><AbTest /></ProtectedRoute>} />
+                        <Route path="/ab-test/pagina" element={<ProtectedRoute><AbPageTests /></ProtectedRoute>} />
+                        <Route path="/ab-test/pagina/:id" element={<ProtectedRoute><AbPageTestDetail /></ProtectedRoute>} />
                         <Route path="/pixels" element={<ProtectedRoute><PixelsPages /></ProtectedRoute>} />
                         <Route path="/financial" element={<ProtectedRoute><Financial /></ProtectedRoute>} />
                         <Route path="/usage" element={<ProtectedRoute><UsageLimits /></ProtectedRoute>} />

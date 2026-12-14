@@ -3,6 +3,7 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { TrackingIngestService } from './tracking-ingest.service';
 import { CollectBatch, isBot, parseCollectBody } from './collect-payload';
+import { AbTestsService } from '../ab-tests/ab-tests.service';
 import { buildTrackerScript, NOOP_TRACKER_SCRIPT } from './tracker-script';
 import { MetaCapiService, WebEventInput } from '../meta-capi/meta-capi.service';
 import { TrackingPagesService } from './tracking-pages.service';
@@ -90,6 +91,7 @@ export class TrackingCollectController {
 
   constructor(
     private readonly ingestService: TrackingIngestService,
+    private readonly abTests: AbTestsService,
     private readonly capi: MetaCapiService,
     private readonly pages: TrackingPagesService,
   ) {}
@@ -131,9 +133,15 @@ export class TrackingCollectController {
 
     const workspaceId = tid?.trim().toLowerCase() ?? '';
     const valid = UUID.test(workspaceId);
-    const [config, heatmap] = valid
-      ? await Promise.all([this.capi.getConfig(workspaceId), this.ingestService.heatmapEnabled(workspaceId)])
-      : [null, false];
+    // Testes A/B rodando vão dentro do script; getScriptTests nunca lança, e sem
+    // teste rodando o script sai igual ao de sempre.
+    const [config, heatmap, abTests] = valid
+      ? await Promise.all([
+          this.capi.getConfig(workspaceId),
+          this.ingestService.heatmapEnabled(workspaceId),
+          this.abTests.getScriptTests(workspaceId),
+        ])
+      : [null, false, []];
     const exists = !!config || (valid && (await this.ingestService.workspaceExists(workspaceId)));
 
     if (!exists) {
@@ -153,6 +161,7 @@ export class TrackingCollectController {
         pixelId: config?.pixelId ?? null,
         xcodUtm: config?.platform === 'hotmart',
         heatmap,
+        abTests,
       }),
     );
   }
@@ -195,6 +204,7 @@ export class TrackingCollectController {
         await Promise.all([
           this.ingestService.ingest(batch, ctx),
           this.capi.sendWebEvents(batch.workspaceId, this.webEvents(batch, ctx)),
+          this.abTests.recordAssignments(batch.workspaceId, batch.visitorId, batch.sessionId, batch.ab),
         ]);
 
         this.setFirstPartyCookies(req, res, batch);

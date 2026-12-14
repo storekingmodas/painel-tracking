@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TrackingCollectController } from './tracking-collect.controller';
 import { TrackingController } from './tracking.controller';
+import { AbTestsModule } from '../ab-tests/ab-tests.module';
 import { TrackingIngestService } from './tracking-ingest.service';
 import { TrackingService } from './tracking.service';
 import { VisitorMatchingService } from './visitor-matching.service';
@@ -17,7 +18,7 @@ import { MetaCapiModule } from '../meta-capi/meta-capi.module';
  * casamento roda dentro do próprio webhook. A retenção é um job do pg_cron.
  */
 @Module({
-  imports: [MetaCapiModule],
+  imports: [MetaCapiModule, AbTestsModule],
   controllers: [TrackingCollectController, TrackingController, TrackingPagesController],
   providers: [TrackingIngestService, TrackingService, VisitorMatchingService, TrackingPagesService],
   exports: [VisitorMatchingService],

@@ -8,7 +8,7 @@ import { selectableAreas } from '@/lib/systemAreas';
  * nicho. Em "Todos os nichos" elas não teriam o que mostrar nem onde gravar,
  * então pedem o nicho — com os botões ali mesmo, sem caçar o seletor.
  */
-const PER_AREA_PATHS = ['/tracking', '/integrations', '/rules', '/heatmap'];
+const PER_AREA_PATHS = ['/tracking', '/integrations', '/rules', '/heatmap', '/ab-test/pagina'];
 
 export function needsArea(pathname: string): boolean {
   return PER_AREA_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'));
