@@ -199,6 +199,22 @@ export class FacebookService {
   // ============================================
   // Update budget via Facebook API
   // ============================================
+  /**
+   * Renova a "versão" das conexões (updated_at, via trigger) para o painel
+   * deixar de usar as respostas da Graph guardadas por 5 minutos
+   * (LiveMetricsService.fetchAllPages). Chamado depois de Atualizar e de editar
+   * status/orçamento: sem isso, a tela voltaria a mostrar o valor antigo.
+   * Nunca derruba a ação que acabou de dar certo.
+   */
+  async bumpGraphVersion(userId: string): Promise<void> {
+    const { error } = await this.supabase
+      .getClient()
+      .from('facebook_connections')
+      .update({ updated_at: new Date().toISOString() })
+      .eq('user_id', userId);
+    if (error) this.logger.warn(`[bumpGraphVersion] ${error.message}`);
+  }
+
   async updateBudget(userId: string, payload: any) {
     const { type, facebook_id, budget_type, amount, ad_account_id } = payload;
 
@@ -235,6 +251,7 @@ export class FacebookService {
       throw new BadRequestException(fbData.error?.message || 'Erro ao atualizar orcamento no Facebook');
     }
 
+    await this.bumpGraphVersion(userId);
     return { success: true, message: 'Budget updated successfully', facebook_response: fbData };
   }
 
@@ -271,6 +288,7 @@ export class FacebookService {
       throw new BadRequestException(fbData.error.message || 'Erro ao atualizar status no Facebook');
     }
 
+    await this.bumpGraphVersion(userId);
     return { success: true };
   }
 

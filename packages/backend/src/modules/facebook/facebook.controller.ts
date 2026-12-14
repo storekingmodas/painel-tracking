@@ -125,6 +125,7 @@ export class FacebookController {
     @CurrentUser('id') userId: string,
     @Body() body: { connection_id?: string; period?: string; since?: string; until?: string },
   ) {
+    await this.facebook.bumpGraphVersion(userId);
     return this.insights.startSync(userId, body.connection_id, {
       period: body.period,
       since: body.since,
@@ -164,7 +165,9 @@ export class FacebookController {
   @Post('duplicate')
   @UseGuards(AuthGuard)
   async duplicate(@CurrentUser('id') userId: string, @Body() body: any) {
-    return this.facebook.duplicateObject(userId, body);
+    const result = await this.facebook.duplicateObject(userId, body);
+    await this.facebook.bumpGraphVersion(userId);
+    return result;
   }
 
   // ============================================

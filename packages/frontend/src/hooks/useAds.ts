@@ -1,10 +1,6 @@
-import { useState, useEffect } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
-import { useRefetch } from '@/contexts/RefetchContext';
-import { useImpersonation } from '@/contexts/ImpersonationContext';
-import { useWorkspaceContext } from '@/contexts/WorkspaceContext';
-import { api } from '@/lib/api';
+import { useMemo } from 'react';
 import { format } from 'date-fns';
+import { useMetricsContext, useMetricsQuery } from '@/hooks/useMetricsQuery';
 
 export interface Ad {
   id: string;
@@ -41,50 +37,37 @@ interface DateRange {
   end: Date;
 }
 
+/**
+ * Ordem dos parâmetros igual à de useTopAds: sem filtros, as duas consultas
+ * têm a mesma chave e viram uma só requisição.
+ */
 export function useAds(dateRange?: DateRange, adSetIds?: string[], connectionIds?: string[], campaignIds?: string[]) {
-  const [ads, setAds] = useState<AdWithMetrics[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { effectiveId, activeWorkspaceId, targetUserId } = useMetricsContext();
 
-  const { user } = useAuth();
-  const { getEffectiveUserId, isImpersonating, target } = useImpersonation();
-  const effectiveId = getEffectiveUserId(user?.id);
-  const { refetchSignal } = useRefetch();
-  const { activeWorkspaceId } = useWorkspaceContext();
+  const from = dateRange ? format(dateRange.start, 'yyyy-MM-dd') : null;
+  const to = dateRange ? format(dateRange.end, 'yyyy-MM-dd') : null;
+  const adSets = adSetIds?.join(',') ?? '';
+  const camp = campaignIds?.join(',') ?? '';
+  const conn = connectionIds?.join(',') ?? '';
+  const params = useMemo(() => {
+    if (!effectiveId || !activeWorkspaceId || !from || !to) return null;
+    const p = new URLSearchParams();
+    p.set('from', from);
+    p.set('to', to);
+    p.set('workspace_id', activeWorkspaceId);
+    if (adSets) p.set('ad_set_ids', adSets);
+    if (camp) p.set('campaign_ids', camp);
+    if (conn) p.set('connection_ids', conn);
+    if (targetUserId) p.set('target_user_id', targetUserId);
+    return p;
+  }, [effectiveId, activeWorkspaceId, from, to, adSets, camp, conn, targetUserId]);
 
-  const fetchAds = async () => {
-    if (!effectiveId || !activeWorkspaceId || !dateRange) {
-      setAds([]);
-      setLoading(false);
-      return;
-    }
+  const query = useMetricsQuery<AdWithMetrics[]>('/metrics/ads', params);
 
-    setLoading(true);
-    setError(null);
-
-    try {
-      const params = new URLSearchParams();
-      params.set('from', format(dateRange.start, 'yyyy-MM-dd'));
-      params.set('to', format(dateRange.end, 'yyyy-MM-dd'));
-      params.set('workspace_id', activeWorkspaceId);
-      if (adSetIds && adSetIds.length > 0) params.set('ad_set_ids', adSetIds.join(','));
-      if (campaignIds && campaignIds.length > 0) params.set('campaign_ids', campaignIds.join(','));
-      if (connectionIds && connectionIds.length > 0) params.set('connection_ids', connectionIds.join(','));
-      if (isImpersonating && target) params.set('target_user_id', target.userId);
-
-      const data = await api.get<AdWithMetrics[]>(`/metrics/ads?${params}`);
-      setAds(data || []);
-    } catch (err: any) {
-      console.error('Error fetching ads:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+  return {
+    ads: query.data ?? [],
+    loading: query.isLoading,
+    error: query.error?.message ?? null,
+    refetch: query.refetch,
   };
-
-  useEffect(() => {
-    fetchAds();
-  }, [effectiveId, dateRange?.start?.getTime(), dateRange?.end?.getTime(), adSetIds?.join(','), campaignIds?.join(','), refetchSignal, activeWorkspaceId, connectionIds?.join(',')]);
-
-  return { ads, loading, error, refetch: fetchAds };
 }

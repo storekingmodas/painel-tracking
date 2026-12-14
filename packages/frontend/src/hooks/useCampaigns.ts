@@ -1,10 +1,6 @@
-import { useState, useEffect } from 'react';
-import { api } from '@/lib/api';
-import { useAuth } from '@/contexts/AuthContext';
-import { useRefetch } from '@/contexts/RefetchContext';
-import { useImpersonation } from '@/contexts/ImpersonationContext';
-import { useWorkspaceContext } from '@/contexts/WorkspaceContext';
+import { useMemo } from 'react';
 import { format } from 'date-fns';
+import { useMetricsContext, useMetricsQuery } from '@/hooks/useMetricsQuery';
 
 export interface Campaign {
   id: string;
@@ -47,63 +43,33 @@ interface DateRange {
 }
 
 export function useCampaigns(dateRange?: DateRange, connectionIds?: string[]) {
-  const [campaigns, setCampaigns] = useState<CampaignWithMetrics[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { effectiveId, activeWorkspaceId, targetUserId } = useMetricsContext();
 
-  const { user } = useAuth();
-  const { getEffectiveUserId, isImpersonating, target } = useImpersonation();
-  const effectiveId = getEffectiveUserId(user?.id);
-  const { refetchSignal } = useRefetch();
-  const { activeWorkspaceId } = useWorkspaceContext();
-
-  const fetchCampaigns = async () => {
-    if (!effectiveId || !activeWorkspaceId) {
-      setCampaigns([]);
-      setLoading(false);
-      return;
+  const from = dateRange ? format(dateRange.start, 'yyyy-MM-dd') : null;
+  const to = dateRange ? format(dateRange.end, 'yyyy-MM-dd') : null;
+  const conn = connectionIds?.join(',') ?? '';
+  const params = useMemo(() => {
+    if (!effectiveId || !activeWorkspaceId) return null;
+    const p = new URLSearchParams();
+    if (from && to) {
+      p.set('from', from);
+      p.set('to', to);
     }
+    p.set('workspace_id', activeWorkspaceId);
+    if (conn) p.set('connection_ids', conn);
+    if (targetUserId) p.set('target_user_id', targetUserId);
+    return p;
+  }, [effectiveId, activeWorkspaceId, from, to, conn, targetUserId]);
 
-    setLoading(true);
-    setError(null);
-
-    try {
-      const params = new URLSearchParams();
-      if (dateRange) {
-        params.set('from', format(dateRange.start, 'yyyy-MM-dd'));
-        params.set('to', format(dateRange.end, 'yyyy-MM-dd'));
-      }
-      params.set('workspace_id', activeWorkspaceId);
-      if (connectionIds && connectionIds.length > 0) params.set('connection_ids', connectionIds.join(','));
-      if (isImpersonating && target) {
-        params.set('target_user_id', target.userId);
-      }
-
-      const data = await api.get<CampaignWithMetrics[]>(`/metrics/campaigns?${params}`);
-      setCampaigns(data || []);
-    } catch (err: any) {
-      console.error('Error fetching campaigns:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchCampaigns();
-  }, [effectiveId, dateRange?.start?.getTime(), dateRange?.end?.getTime(), refetchSignal, activeWorkspaceId, connectionIds?.join(',')]);
+  const query = useMetricsQuery<CampaignWithMetrics[]>('/metrics/campaigns', params);
 
   const patchStatus = (facebookId: string, newStatus: string) => {
-    setCampaigns((prev) =>
-      prev.map((c) =>
-        c.facebook_campaign_id === facebookId ? { ...c, status: newStatus } : c,
-      ),
-    );
+    query.patch((prev) => prev.map((c) => (c.facebook_campaign_id === facebookId ? { ...c, status: newStatus } : c)));
   };
 
   const patchBudget = (facebookId: string, budgetType: 'daily' | 'lifetime', amountCents: number) => {
     const amountInReais = amountCents / 100;
-    setCampaigns((prev) =>
+    query.patch((prev) =>
       prev.map((c) => {
         if (c.facebook_campaign_id !== facebookId) return c;
         return budgetType === 'daily'
@@ -114,10 +80,10 @@ export function useCampaigns(dateRange?: DateRange, connectionIds?: string[]) {
   };
 
   return {
-    campaigns,
-    loading,
-    error,
-    refetch: fetchCampaigns,
+    campaigns: query.data ?? [],
+    loading: query.isLoading,
+    error: query.error?.message ?? null,
+    refetch: query.refetch,
     patchBudget,
     patchStatus,
   };

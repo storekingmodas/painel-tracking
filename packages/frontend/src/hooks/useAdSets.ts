@@ -1,10 +1,6 @@
-import { useState, useEffect } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
-import { useRefetch } from '@/contexts/RefetchContext';
-import { useImpersonation } from '@/contexts/ImpersonationContext';
-import { useWorkspaceContext } from '@/contexts/WorkspaceContext';
-import { api } from '@/lib/api';
+import { useMemo } from 'react';
 import { format } from 'date-fns';
+import { useMetricsContext, useMetricsQuery } from '@/hooks/useMetricsQuery';
 
 export interface AdSet {
   id: string;
@@ -44,60 +40,33 @@ interface DateRange {
 }
 
 export function useAdSets(dateRange?: DateRange, campaignIds?: string[], connectionIds?: string[]) {
-  const [adSets, setAdSets] = useState<AdSetWithMetrics[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { effectiveId, activeWorkspaceId, targetUserId } = useMetricsContext();
 
-  const { user } = useAuth();
-  const { getEffectiveUserId, isImpersonating, target } = useImpersonation();
-  const effectiveId = getEffectiveUserId(user?.id);
-  const { refetchSignal } = useRefetch();
-  const { activeWorkspaceId } = useWorkspaceContext();
+  const from = dateRange ? format(dateRange.start, 'yyyy-MM-dd') : null;
+  const to = dateRange ? format(dateRange.end, 'yyyy-MM-dd') : null;
+  const camp = campaignIds?.join(',') ?? '';
+  const conn = connectionIds?.join(',') ?? '';
+  const params = useMemo(() => {
+    if (!effectiveId || !activeWorkspaceId || !from || !to) return null;
+    const p = new URLSearchParams();
+    p.set('from', from);
+    p.set('to', to);
+    p.set('workspace_id', activeWorkspaceId);
+    if (camp) p.set('campaign_ids', camp);
+    if (conn) p.set('connection_ids', conn);
+    if (targetUserId) p.set('target_user_id', targetUserId);
+    return p;
+  }, [effectiveId, activeWorkspaceId, from, to, camp, conn, targetUserId]);
 
-  const fetchAdSets = async () => {
-    if (!effectiveId || !activeWorkspaceId || !dateRange) {
-      setAdSets([]);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      const params = new URLSearchParams();
-      params.set('from', format(dateRange.start, 'yyyy-MM-dd'));
-      params.set('to', format(dateRange.end, 'yyyy-MM-dd'));
-      params.set('workspace_id', activeWorkspaceId);
-      if (campaignIds && campaignIds.length > 0) params.set('campaign_ids', campaignIds.join(','));
-      if (connectionIds && connectionIds.length > 0) params.set('connection_ids', connectionIds.join(','));
-      if (isImpersonating && target) params.set('target_user_id', target.userId);
-
-      const data = await api.get<AdSetWithMetrics[]>(`/metrics/ad-sets?${params}`);
-      setAdSets(data || []);
-    } catch (err: any) {
-      console.error('Error fetching ad sets:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchAdSets();
-  }, [effectiveId, dateRange?.start?.getTime(), dateRange?.end?.getTime(), campaignIds?.join(','), refetchSignal, activeWorkspaceId, connectionIds?.join(',')]);
+  const query = useMetricsQuery<AdSetWithMetrics[]>('/metrics/ad-sets', params);
 
   const patchStatus = (facebookId: string, newStatus: string) => {
-    setAdSets((prev) =>
-      prev.map((a) =>
-        a.facebook_adset_id === facebookId ? { ...a, status: newStatus } : a,
-      ),
-    );
+    query.patch((prev) => prev.map((a) => (a.facebook_adset_id === facebookId ? { ...a, status: newStatus } : a)));
   };
 
   const patchBudget = (facebookId: string, budgetType: 'daily' | 'lifetime', amountCents: number) => {
     const amountInReais = amountCents / 100;
-    setAdSets((prev) =>
+    query.patch((prev) =>
       prev.map((a) => {
         if (a.facebook_adset_id !== facebookId) return a;
         return budgetType === 'daily'
@@ -107,5 +76,12 @@ export function useAdSets(dateRange?: DateRange, campaignIds?: string[], connect
     );
   };
 
-  return { adSets, loading, error, refetch: fetchAdSets, patchBudget, patchStatus };
+  return {
+    adSets: query.data ?? [],
+    loading: query.isLoading,
+    error: query.error?.message ?? null,
+    refetch: query.refetch,
+    patchBudget,
+    patchStatus,
+  };
 }

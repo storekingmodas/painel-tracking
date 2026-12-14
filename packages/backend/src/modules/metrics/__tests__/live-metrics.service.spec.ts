@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { CacheService } from '../../../shared/services/cache.service';
 import { LiveMetricsService } from '../live-metrics.service';
 import { SupabaseService } from '../../../shared/services/supabase.service';
 import { EncryptionService } from '../../../shared/services/encryption.service';
@@ -101,6 +102,7 @@ describe('LiveMetricsService.getDashboardData — consolidated contract', () => 
         { provide: SupabaseService, useValue: supabaseMock },
         { provide: EncryptionService, useValue: { decrypt: jest.fn(), encrypt: jest.fn(), decryptIfNeeded: jest.fn((v: string) => v) } },
         { provide: SaleMatcherService, useValue: { rematchSales: jest.fn() } },
+        CacheService,
       ],
     }).compile();
 
@@ -270,5 +272,19 @@ describe('LiveMetricsService.getDashboardData — consolidated contract', () => 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(result).toHaveLength(1);
     expect(result[0].spend).toBe(100);
+  });
+
+  it('grava as campanhas vistas ao vivo no maximo uma vez a cada 10 min por area e nivel', () => {
+    const persist = jest.spyOn(service as any, 'doPersistFacebookData').mockResolvedValue(undefined);
+    const data = { campaigns: [{ facebook_campaign_id: 'c1' }], since: '2026-11-01', until: '2026-11-25' };
+
+    (service as any).persistFacebookData('u1', 'w1', data);
+    (service as any).persistFacebookData('u1', 'w1', data);
+    expect(persist).toHaveBeenCalledTimes(1);
+
+    // Outra area ou outro nivel grava normalmente.
+    (service as any).persistFacebookData('u1', 'w2', data);
+    (service as any).persistFacebookData('u1', 'w1', { ads: [{ facebookAdId: 'a1' }], since: '', until: '' });
+    expect(persist).toHaveBeenCalledTimes(3);
   });
 });

@@ -1,10 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
-import { useRefetch } from '@/contexts/RefetchContext';
-import { useImpersonation } from '@/contexts/ImpersonationContext';
-import { useWorkspaceContext } from '@/contexts/WorkspaceContext';
-import { api } from '@/lib/api';
+import { useMemo } from 'react';
 import { format } from 'date-fns';
+import { useMetricsContext, useMetricsQuery } from '@/hooks/useMetricsQuery';
 import { DateRange } from '@/components/DateRangeFilter';
 
 export interface DashboardMetrics {
@@ -68,52 +64,33 @@ export function useDashboardMetrics(
   connectionIds?: string[],
   productNames?: string[],
 ) {
-  const [data, setData] = useState<DashboardResponse>(EMPTY_RESPONSE);
-  const [loading, setLoading] = useState(true);
+  const { effectiveId, activeWorkspaceId, targetUserId } = useMetricsContext();
 
-  const { user } = useAuth();
-  const { getEffectiveUserId, isImpersonating, target } = useImpersonation();
-  const effectiveId = getEffectiveUserId(user?.id);
-  const { refetchSignal } = useRefetch();
-  const { activeWorkspaceId } = useWorkspaceContext();
-
-  const fetchData = useCallback(async () => {
-    if (!effectiveId || !activeWorkspaceId) {
-      setData(EMPTY_RESPONSE);
-      setLoading(false);
-      return;
+  const from = format(dateRange.from, 'yyyy-MM-dd');
+  const to = format(dateRange.to, 'yyyy-MM-dd');
+  const conn = connectionIds?.join(',') ?? '';
+  const products = productNames?.join(',') ?? '';
+  const params = useMemo(() => {
+    if (!effectiveId || !activeWorkspaceId) return null;
+    const p = new URLSearchParams();
+    // "Todo período" sends no dates at all. The backend resolves the start
+    // from the first sale, bounded by Facebook's insights retention, and uses
+    // that one window for both revenue and ad spend — sending a date from
+    // here is how the two end up on different windows and ROAS goes wrong.
+    if (dateRange.allTime) {
+      p.set('period', 'all');
+    } else {
+      p.set('from', from);
+      p.set('to', to);
     }
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      // "Todo período" sends no dates at all. The backend resolves the start
-      // from the first sale, bounded by Facebook's insights retention, and uses
-      // that one window for both revenue and ad spend — sending a date from
-      // here is how the two end up on different windows and ROAS goes wrong.
-      if (dateRange.allTime) {
-        params.set('period', 'all');
-      } else {
-        params.set('from', format(dateRange.from, 'yyyy-MM-dd'));
-        params.set('to', format(dateRange.to, 'yyyy-MM-dd'));
-      }
-      params.set('workspace_id', activeWorkspaceId);
-      if (isImpersonating && target) params.set('target_user_id', target.userId);
-      if (connectionIds && connectionIds.length > 0) params.set('connection_ids', connectionIds.join(','));
-      if (productNames && productNames.length > 0) params.set('product_names', productNames.join(','));
+    p.set('workspace_id', activeWorkspaceId);
+    if (targetUserId) p.set('target_user_id', targetUserId);
+    if (conn) p.set('connection_ids', conn);
+    if (products) p.set('product_names', products);
+    return p;
+  }, [effectiveId, activeWorkspaceId, dateRange.allTime, from, to, conn, products, targetUserId]);
 
-      const result = await api.get<DashboardResponse>(`/metrics/dashboard?${params}`);
-      setData(result ?? EMPTY_RESPONSE);
-    } catch (err) {
-      console.error('[useDashboardMetrics] Error:', err);
-      setData(EMPTY_RESPONSE);
-    } finally {
-      setLoading(false);
-    }
-  }, [effectiveId, activeWorkspaceId, dateRange.allTime, format(dateRange.from, 'yyyy-MM-dd'), format(dateRange.to, 'yyyy-MM-dd'), connectionIds?.join(','), productNames?.join(','), isImpersonating, target]);
+  const query = useMetricsQuery<DashboardResponse>('/metrics/dashboard', params);
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData, refetchSignal]);
-
-  return { ...data, loading, refetch: fetchData };
+  return { ...(query.data ?? EMPTY_RESPONSE), loading: query.isLoading, refetch: query.refetch };
 }
