@@ -79,6 +79,21 @@ export interface EventUtm {
   term: string | null;
 }
 
+/**
+ * Valor da linha no Purchase. A Hotmart grava em `amount` o pago menos a taxa
+ * dela (é o que entra no lucro do painel, e continua assim). Com "Valor da
+ * venda" escolhido na integração, o Meta recebe o preço da oferta
+ * (`gross_amount`, sem os juros do parcelamento, que ficam com a Hotmart):
+ * senão o ROAS do Gerenciador sai ~15% menor que o real. As outras
+ * plataformas já gravam o preço em `amount`.
+ */
+export function purchaseValue(line: any): number {
+  const ci = Array.isArray(line?.checkout_integrations) ? line.checkout_integrations[0] : line?.checkout_integrations;
+  const gross = Number(line?.gross_amount);
+  if (ci?.platform === 'hotmart' && !ci?.use_commission_value && Number.isFinite(gross) && gross > 0) return gross;
+  return Number(line?.amount || 0);
+}
+
 @Injectable()
 export class MetaCapiService {
   private readonly logger = new Logger(MetaCapiService.name);
@@ -242,7 +257,7 @@ export class MetaCapiService {
       const { data: rows, error } = await client
         .from('sales')
         .select(
-          'id, workspace_id, external_id, order_external_id, status, amount, currency, product_name, customer_name, customer_email, customer_phone, customer_city, customer_state, customer_country, session_id, visitor_id, sold_at, metadata, is_test',
+          'id, workspace_id, external_id, order_external_id, status, amount, gross_amount, currency, product_name, customer_name, customer_email, customer_phone, customer_city, customer_state, customer_country, session_id, visitor_id, sold_at, metadata, is_test, checkout_integrations(platform, use_commission_value)',
         )
         .in('id', saleIds)
         .eq('status', 'approved');
@@ -322,7 +337,7 @@ export class MetaCapiService {
         const { data: lines } = await client
           .from('sales')
           .select(
-            'id, workspace_id, external_id, order_external_id, status, amount, currency, product_name, customer_name, customer_email, customer_phone, customer_city, customer_state, customer_country, session_id, visitor_id, sold_at, metadata, is_order_bump, is_test',
+            'id, workspace_id, external_id, order_external_id, status, amount, gross_amount, currency, product_name, customer_name, customer_email, customer_phone, customer_city, customer_state, customer_country, session_id, visitor_id, sold_at, metadata, is_order_bump, is_test, checkout_integrations(platform, use_commission_value)',
           )
           .eq('workspace_id', main.workspace_id)
           .eq('status', 'approved')
@@ -367,7 +382,7 @@ export class MetaCapiService {
     const orderId = first.order_external_id || first.external_id || first.id;
     const soldAt = Math.floor(new Date(first.sold_at).getTime() / 1000);
     const now = nowSeconds();
-    const value = lines.reduce((sum, l) => sum + Number(l.amount || 0), 0);
+    const value = lines.reduce((sum, l) => sum + purchaseValue(l), 0);
     const itemId = (l: any): string => (l.metadata?.product_id != null ? String(l.metadata.product_id) : l.product_name || 'produto');
     // O produto principal é a primeira linha do pedido; os bumps vêm em contents.
     const mainProductId = first.metadata?.product_id != null ? String(first.metadata.product_id) : null;
@@ -389,7 +404,7 @@ export class MetaCapiService {
         contents: lines.map((l) => ({
           id: itemId(l),
           quantity: 1,
-          item_price: Number(l.amount || 0),
+          item_price: purchaseValue(l),
         })),
         content_name: lines.map((l) => l.product_name).filter(Boolean).join(' + ') || undefined,
         // Parâmetros próprios, além dos padrão do Meta: o produto principal.
