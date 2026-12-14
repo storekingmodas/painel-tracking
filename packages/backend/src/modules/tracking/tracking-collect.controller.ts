@@ -131,7 +131,9 @@ export class TrackingCollectController {
 
     const workspaceId = tid?.trim().toLowerCase() ?? '';
     const valid = UUID.test(workspaceId);
-    const config = valid ? await this.capi.getConfig(workspaceId) : null;
+    const [config, heatmap] = valid
+      ? await Promise.all([this.capi.getConfig(workspaceId), this.ingestService.heatmapEnabled(workspaceId)])
+      : [null, false];
     const exists = !!config || (valid && (await this.ingestService.workspaceExists(workspaceId)));
 
     if (!exists) {
@@ -150,6 +152,7 @@ export class TrackingCollectController {
         param: config?.param ?? 'sck',
         pixelId: config?.pixelId ?? null,
         xcodUtm: config?.platform === 'hotmart',
+        heatmap,
       }),
     );
   }

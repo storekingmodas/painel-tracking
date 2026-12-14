@@ -41,7 +41,24 @@ export interface CollectEvent {
   /** Id do evento, compartilhado com o pixel do navegador para o Meta deduplicar. */
   event_id: string | null;
   props: Record<string, unknown> | null;
+  /** Mapa de calor da exibição (só page_exit, só com o mapa ligado na área). */
+  heat?: HeatData;
 }
+
+/** Ver HEAT_SOURCE em tracker-script.ts. */
+export interface HeatData {
+  /** Largura da janela, px. */
+  w: number;
+  /** Altura da página, px. */
+  h: number;
+  /** Rolagem máxima, % da altura. */
+  d: number;
+  /** Cliques: [x em milésimos da largura, y em px]. */
+  c: Array<[number, number]>;
+  /** Segundos de tela em cada faixa de 5% da altura. */
+  a: number[];
+}
+
 
 export interface CollectBatch {
   workspaceId: string;
@@ -109,6 +126,41 @@ function props(value: unknown): Record<string, unknown> | null {
   }
 }
 
+const HEAT_CLICKS = 30;
+const HEAT_BANDS = 20;
+const MAX_PAGE_PX = 200_000;
+
+function clampInt(value: unknown, min: number, max: number): number | null {
+  const n = Number(value);
+  return typeof value === 'number' && Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : null;
+}
+
+/** O heat que o tracker manda, com cada número no tipo e na faixa certos. */
+export function heatData(value: unknown): HeatData | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const w = clampInt(v.w, 1, 20_000);
+  const h = clampInt(v.h, 1, MAX_PAGE_PX);
+  const d = clampInt(v.d, 0, 100);
+  if (w === null || h === null || d === null) return null;
+
+  const c: Array<[number, number]> = [];
+  for (const click of Array.isArray(v.c) ? v.c.slice(0, HEAT_CLICKS) : []) {
+    if (!Array.isArray(click)) continue;
+    const x = clampInt(click[0], 0, 1000);
+    const y = clampInt(click[1], 0, MAX_PAGE_PX);
+    if (x !== null && y !== null) c.push([x, y]);
+  }
+
+  const raw = Array.isArray(v.a) ? v.a : [];
+  const a: number[] = [];
+  for (let i = 0; i < HEAT_BANDS; i++) {
+    const n = Number(raw[i]);
+    a.push(typeof raw[i] === 'number' && Number.isFinite(n) ? Math.round(Math.min(MAX_DURATION_SECONDS, Math.max(0, n)) * 10) / 10 : 0);
+  }
+  return { w, h, d, c, a };
+}
+
 function normalizeEvent(raw: unknown): CollectEvent | null {
   if (!raw || typeof raw !== 'object') return null;
   const e = raw as Record<string, unknown>;
@@ -121,6 +173,7 @@ function normalizeEvent(raw: unknown): CollectEvent | null {
 
   const duration = Number(e.duration_seconds);
   const isPageview = type === 'pageview';
+  const heat = type === 'page_exit' ? heatData(e.heat) : null;
 
   return {
     type,
@@ -142,6 +195,7 @@ function normalizeEvent(raw: unknown): CollectEvent | null {
     page_id: typeof e.page_id === 'string' && PAGE_ID.test(e.page_id) ? e.page_id : null,
     event_id: uuid(e.event_id),
     props: type === 'custom' || type === 'checkout_click' ? props(e.props) : null,
+    ...(heat ? { heat } : {}),
   };
 }
 

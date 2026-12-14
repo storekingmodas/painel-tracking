@@ -64,6 +64,7 @@ const Settings = lazyWithReload(() => import("./pages/Settings"));
 const Financial = lazyWithReload(() => import("./pages/Financial"));
 const UsageLimits = lazyWithReload(() => import("./pages/UsageLimits"));
 const CustomerJourney = lazyWithReload(() => import("./pages/CustomerJourney"));
+const Heatmap = lazyWithReload(() => import("./pages/Heatmap"));
 const Rules = lazyWithReload(() => import("./pages/Rules"));
 const Tracking = lazyWithReload(() => import("./pages/Tracking"));
 const Terms = lazyWithReload(() => import("./pages/Terms"));
@@ -139,6 +140,7 @@ const App = () => (
                         <Route path="/financial" element={<ProtectedRoute><Financial /></ProtectedRoute>} />
                         <Route path="/usage" element={<ProtectedRoute><UsageLimits /></ProtectedRoute>} />
                         <Route path="/journey" element={<ProtectedRoute><CustomerJourney /></ProtectedRoute>} />
+                        <Route path="/heatmap" element={<ProtectedRoute><Heatmap /></ProtectedRoute>} />
                         <Route path="/rules" element={<ProtectedRoute><Rules /></ProtectedRoute>} />
                         <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
 

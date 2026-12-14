@@ -148,6 +148,9 @@ const SOURCE = `(function (w, d) {
   var utm = readParams();
   var arrival = readQuery();
 
+  var heat = function () {}, maxExits = 1e9;
+  __HEAT_BLOCK__
+
   // Nome e ID sempre em dois pedaços, para o parseXcod achar cada um no lugar.
   function pair(v) {
     v = v || '';
@@ -245,7 +248,7 @@ const SOURCE = `(function (w, d) {
     else if (!timer) timer = setTimeout(flush, 2000);
   }
 
-  var pageId = uuid().slice(0, 8), start = now0, exited = false, icSent = false, ready = false, decorateTimer = null;
+  var pageId = uuid().slice(0, 8), start = now0, exited = false, exits = 0, icSent = false, ready = false, decorateTimer = null;
 
   function event(type, extra) {
     var e = { type: type, url: location.href, page_id: pageId }, k;
@@ -279,9 +282,10 @@ const SOURCE = `(function (w, d) {
   }
 
   function exit() {
-    if (exited) return;
+    if (exited || exits >= maxExits) return;
     exited = true;
-    enqueue(event('page_exit', { duration_seconds: Math.round((new Date().getTime() - start) / 1000) }), true);
+    exits += 1;
+    enqueue(event('page_exit', { duration_seconds: Math.round((new Date().getTime() - start) / 1000), heat: heat() }), true);
   }
 
   function linkFor(url) {
@@ -464,7 +468,7 @@ const SOURCE = `(function (w, d) {
   });
   w.addEventListener('pagehide', exit);
   w.addEventListener('beforeunload', exit);
-  w.addEventListener('pageshow', function (e) { if (e.persisted) { exited = false; icSent = false; } });
+  w.addEventListener('pageshow', function (e) { if (e.persisted) { exited = false; exits = 0; icSent = false; } });
   d.addEventListener('click', onClick, true);
   d.addEventListener('submit', onSubmit, true);
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', pageview);
@@ -480,10 +484,55 @@ const SOURCE = `(function (w, d) {
  * dentro do SOURCE, então não é preciso entender a sintaxe do JS para isso —
  * e nenhum minificador de verdade vira dependência de produção.
  */
-const COMPACT = SOURCE.split('\n')
-  .map((line) => line.trim())
-  .filter(Boolean)
-  .join('\n');
+function compact(source: string): string {
+  return source
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * Bloco do mapa de calor. Entra no lugar de __HEAT_BLOCK__ só quando a área
+ * liga o mapa: as outras recebem o script exatamente como antes. Com ele, o
+ * page_exit leva cliques, rolagem máxima e segundos de tela por faixa de 5%,
+ * e cada exibição manda no máximo 3 page_exit (cada um é uma chamada).
+ */
+const HEAT_SOURCE = `  var hC = [], hA = [], hD = 0, hH = 1, hY = 0, hV = false, hS = 0, hT = new Date().getTime(), hi;
+  for (hi = 0; hi < 20; hi++) hA.push(0);
+  function hTick() {
+    var b = d.body, t = new Date().getTime(), s = Math.min(60, (t - hT) / 1000), vh = w.innerHeight || 0, i;
+    var H = Math.max(b ? b.scrollHeight : 0, d.documentElement.scrollHeight, 1);
+    hT = t;
+    if (hV) for (i = Math.floor(hY * 20 / H); i < 20 && i * H / 20 < hY + vh; i++) hA[i] += s;
+    hY = w.pageYOffset || 0;
+    if (b) hD = Math.max(hD, Math.min(100, Math.round((hY + vh) * 100 / H)));
+    hH = H;
+  }
+  hTick();
+  hV = d.visibilityState !== 'hidden';
+  setInterval(hTick, 5000);
+  w.addEventListener('scroll', function () {
+    if (!hS) hS = setTimeout(function () { hS = 0; hTick(); }, 250);
+  });
+  d.addEventListener('visibilitychange', function () {
+    hTick();
+    hV = d.visibilityState !== 'hidden';
+  });
+  d.addEventListener('click', function (e) {
+    if (hC.length < 30 && (e.clientX || e.clientY)) hC.push([Math.round(e.clientX * 1000 / Math.max(1, d.documentElement.clientWidth)), Math.round(e.clientY + (w.pageYOffset || 0))]);
+  }, true);
+  maxExits = 3;
+  heat = function () {
+    var a = [], i;
+    hTick();
+    for (i = 0; i < 20; i++) a.push(Math.round(hA[i] * 10) / 10);
+    return { w: w.innerWidth || 0, h: Math.round(hH), d: hD, c: hC.slice(0), a: a };
+  };
+`;
+
+const COMPACT = compact(SOURCE);
+const COMPACT_HEAT = compact(HEAT_SOURCE);
 
 export interface TrackerOptions {
   /** Parâmetro que a plataforma devolve no webhook. */
@@ -492,6 +541,8 @@ export interface TrackerOptions {
   pixelId?: string | null;
   /** Hotmart: manda as UTMs da chegada no xcod, que é o que ela devolve no webhook. */
   xcodUtm?: boolean;
+  /** Mapa de calor ligado na área: o page_exit leva cliques, rolagem e atenção. */
+  heatmap?: boolean;
 }
 
 const SAFE_PIXEL = /^\d{5,20}$/;
@@ -515,7 +566,8 @@ export function buildTrackerScript(
     .replace('__ENDPOINT__', () => JSON.stringify(endpoint))
     .replace('__PARAM__', () => JSON.stringify(param))
     .replace('__PIXEL__', () => JSON.stringify(pixel))
-    .replace('__XCOD_UTM__', () => JSON.stringify(!!options.xcodUtm));
+    .replace('__XCOD_UTM__', () => JSON.stringify(!!options.xcodUtm))
+    .replace('__HEAT_BLOCK__', () => (options.heatmap ? COMPACT_HEAT : ''));
 }
 
 /** Resposta para área desconhecida: define sentinel() e não faz nada. */

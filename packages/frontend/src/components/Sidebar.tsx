@@ -21,6 +21,7 @@ import {
   Radar,
   Gauge,
   Route as RouteIcon,
+  Flame,
 } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -45,6 +46,7 @@ const navGroups = [
     items: [
       { to: '/tracking', icon: Users, label: 'Eventos' },
       { to: '/journey', icon: RouteIcon, label: 'Jornada do cliente' },
+      { to: '/heatmap', icon: Flame, label: 'Mapa de calor' },
       { to: '/pixels', icon: Radar, label: 'Pixels e páginas' },
       { to: '/ab-test', icon: FlaskConical, label: 'Teste A/B' },
     ],

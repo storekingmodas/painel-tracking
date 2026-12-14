@@ -67,6 +67,39 @@ export class TrackingIngestService {
   }
 
   /** A área existe? Cacheado, porque o tracker.js é pedido em toda visita sem cache do navegador. */
+  /**
+   * O mapa de calor está ligado na área? Decide se o tracker.js leva o bloco
+   * do mapa. Nunca lança, e um erro (a coluna ainda não existe, o banco
+   * oscilou) vale "desligado" pelo mesmo tempo do cache: o rastreio segue
+   * igual, só sem o mapa.
+   */
+  async heatmapEnabled(workspaceId: string): Promise<boolean> {
+    const key = `tracking:heat:${workspaceId}`;
+    const cached = this.cache.get<boolean>(key);
+    if (cached !== null) return cached;
+
+    let enabled = false;
+    try {
+      const { data, error } = await this.supabase
+        .getClient()
+        .from('workspaces')
+        .select('heatmap_enabled')
+        .eq('id', workspaceId)
+        .maybeSingle();
+      if (error) this.logger.warn(`Falha ao ler o mapa de calor da area ${workspaceId}: ${error.message}`);
+      enabled = !error && (data as { heatmap_enabled?: boolean } | null)?.heatmap_enabled === true;
+    } catch (e) {
+      this.logger.warn(`Falha ao ler o mapa de calor da area ${workspaceId}: ${(e as Error).message}`);
+    }
+    this.cache.set(key, enabled, WORKSPACE_CACHE_TTL_MS);
+    return enabled;
+  }
+
+  /** Depois de ligar ou desligar o mapa, o próximo tracker.js desta instância já sai certo. */
+  forgetHeatmap(workspaceId: string): void {
+    this.cache.invalidate(`tracking:heat:${workspaceId}`);
+  }
+
   async workspaceExists(workspaceId: string): Promise<boolean> {
     const key = `tracking:ws:${workspaceId}`;
     const cached = this.cache.get<boolean>(key);

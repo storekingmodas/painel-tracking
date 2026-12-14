@@ -242,6 +242,116 @@ export class TrackingService {
    * "Todo período" começa na primeira sessão registrada: começar em 2015,
    * como no Dashboard, geraria milhares de dias vazios no gráfico.
    */
+  /** O mapa de calor está ligado na área? */
+  async getHeatmapSettings(userId: string, workspaceId: string): Promise<{ enabled: boolean }> {
+    const { data, error } = await this.supabase
+      .getClient()
+      .from('workspaces')
+      .select('heatmap_enabled')
+      .eq('id', workspaceId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new NotFoundException('Area nao encontrada');
+    return { enabled: (data as { heatmap_enabled: boolean }).heatmap_enabled === true };
+  }
+
+  async setHeatmapEnabled(userId: string, workspaceId: string, enabled: boolean): Promise<{ enabled: boolean }> {
+    const { data, error } = await this.supabase
+      .getClient()
+      .from('workspaces')
+      .update({ heatmap_enabled: enabled })
+      .eq('id', workspaceId)
+      .eq('user_id', userId)
+      .select('heatmap_enabled')
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new NotFoundException('Area nao encontrada');
+    return { enabled: (data as { heatmap_enabled: boolean }).heatmap_enabled === true };
+  }
+
+  /** Páginas com mapa no período, com as exibições de celular e de computador. */
+  async getHeatmapPages(userId: string, workspaceId: string, range: RangeQuery) {
+    const { from, to } = await this.resolveRange(workspaceId, range);
+    const { data, error } = await this.supabase.getClient().rpc('tracking_heatmap_pages', {
+      p_user_id: userId,
+      p_workspace_id: workspaceId,
+      p_from: from,
+      p_to: to,
+    });
+    if (error) throw new Error(error.message);
+    if (!data) throw new NotFoundException('Area nao encontrada');
+    return (data as any[]).map((r) => ({
+      url: r.url as string,
+      views: Number(r.views),
+      mobile: Number(r.mobile),
+      desktop: Number(r.desktop),
+    }));
+  }
+
+  /** Cliques, alcance e atenção de uma página num aparelho (ver tracking_heatmap). */
+  async getHeatmap(
+    userId: string,
+    workspaceId: string,
+    query: RangeQuery & { url: string; device: 'mobile' | 'desktop'; ad_key?: string },
+  ) {
+    const { from, to } = await this.resolveRange(workspaceId, query);
+    const { data, error } = await this.supabase.getClient().rpc('tracking_heatmap', {
+      p_user_id: userId,
+      p_workspace_id: workspaceId,
+      p_url: query.url,
+      p_device: query.device,
+      p_from: from,
+      p_to: to,
+      p_ad_key: query.ad_key?.trim() || null,
+    });
+    if (error) throw new Error(error.message);
+    if (!data) throw new NotFoundException('Area nao encontrada');
+    const r = data as {
+      views: number;
+      doc_height: number | null;
+      avg_depth: number | null;
+      clicks: [number, number, number][] | null;
+      reach: number[] | null;
+      attention: number[] | null;
+    };
+    return {
+      views: Number(r.views),
+      docHeight: r.doc_height ?? 0,
+      averageDepth: r.avg_depth ?? 0,
+      // [coluna de 2% da largura (0-49), linha de 0,25% da altura (0-399), cliques]
+      clicks: r.clicks ?? [],
+      reach: (r.reach ?? []).map(Number),
+      attention: (r.attention ?? []).map(Number),
+    };
+  }
+
+  /** Engajamento na página por anúncio: rolagem, cliques, tempo e checkout. */
+  async getHeatmapAds(userId: string, workspaceId: string, query: RangeQuery & { url?: string }) {
+    const { from, to } = await this.resolveRange(workspaceId, query);
+    const { data, error } = await this.supabase.getClient().rpc('tracking_ad_engagement', {
+      p_user_id: userId,
+      p_workspace_id: workspaceId,
+      p_from: from,
+      p_to: to,
+      p_url: query.url ?? null,
+    });
+    if (error) throw new Error(error.message);
+    if (!data) throw new NotFoundException('Area nao encontrada');
+    return (data as any[]).map((r) => ({
+      adKey: r.ad_key as string,
+      adName: (r.ad_name as string | null) ?? null,
+      campaignName: (r.campaign_name as string | null) ?? null,
+      views: Number(r.views),
+      averageDepth: Number(r.avg_depth ?? 0),
+      reachHalf: Number(r.reach_half ?? 0),
+      reachEnd: Number(r.reach_end ?? 0),
+      clicksPerView: Number(r.clicks_per_view ?? 0),
+      averageSeconds: Number(r.avg_seconds ?? 0),
+      checkoutRate: Number(r.checkout_rate ?? 0),
+    }));
+  }
+
   /**
    * Jornada de cada comprador do período e o crédito de cada criativo
    * (last click, assistência e contribuição). Ver journey-attribution.ts.

@@ -516,5 +516,15 @@ describe('tracker.js', () => {
       const { gzipSync } = require('zlib');
       expect(gzipSync(buildTrackerScript(TID, ENDPOINT)).length).toBeLessThan(5 * 1024);
     });
+
+    it('com o mapa de calor ligado, continua abaixo de 6 KB comprimido', () => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { gzipSync } = require('zlib');
+      const script = buildTrackerScript(TID, ENDPOINT, { param: 'sck', heatmap: true });
+      expect(gzipSync(script).length).toBeLessThan(6 * 1024);
+      expect(script).toContain('hTick');
+      expect(buildTrackerScript(TID, ENDPOINT)).not.toContain('hTick');
+      expect(() => new Function(script)).not.toThrow();
+    });
   });
 });
