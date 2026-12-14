@@ -38,6 +38,16 @@ export interface CapiEventRow {
   sale_id: string | null;
   /** O pixel que recebeu o envio. */
   pixel_id: string | null;
+  /** UTMs do anúncio: da venda (Purchase) ou da visita (PageView, InitiateCheckout). */
+  utm: CapiEventUtm | null;
+}
+
+export interface CapiEventUtm {
+  source: string | null;
+  medium: string | null;
+  campaign: string | null;
+  content: string | null;
+  term: string | null;
 }
 
 /** Um campo do user_data: o dado de origem ao lado do que saiu para o Meta. */
@@ -55,7 +65,7 @@ export interface CapiUserDataField {
 }
 
 /** Um envio aberto: o corpo mandado ao Meta (sem o token) e a resposta dele. */
-export interface CapiEventDetail extends Omit<CapiEventRow, 'sale_id' | 'pixel_id'> {
+export interface CapiEventDetail extends Omit<CapiEventRow, 'sale_id' | 'pixel_id' | 'utm'> {
   request: { data: unknown[] };
   response: unknown;
   original: CapiUserDataField[];

@@ -70,6 +70,15 @@ function nowSeconds() {
   return Math.floor(Date.now() / 1000);
 }
 
+/** UTMs mostradas ao lado de cada envio na lista de eventos. */
+export interface EventUtm {
+  source: string | null;
+  medium: string | null;
+  campaign: string | null;
+  content: string | null;
+  term: string | null;
+}
+
 @Injectable()
 export class MetaCapiService {
   private readonly logger = new Logger(MetaCapiService.name);
@@ -500,7 +509,7 @@ export class MetaCapiService {
     const client = this.supabase.getClient();
     const since = new Date(Date.now() - 24 * 3600_000).toISOString();
 
-    const columns = 'id, event_name, event_id, status, attempts, error, fbtrace_id, created_at, sent_at, sale_id';
+    const columns = 'id, event_name, event_id, status, attempts, error, fbtrace_id, created_at, sent_at, sale_id, session_id';
     const listRecent = (withPixel: boolean) =>
       client
         .from('capi_events')
@@ -528,8 +537,61 @@ export class MetaCapiService {
       if (r.status === 'sent') s.sent += 1;
       else if (r.status === 'failed') s.failed += 1;
     }
-    const events = ((recent.data ?? []) as any[]).map((e) => ({ ...e, pixel_id: e.pixel_id ?? config?.pixelId ?? null }));
+    const rows = (recent.data ?? []) as any[];
+    const utms = await this.utmsFor(workspaceId, rows);
+    const events = rows.map(({ session_id, ...e }) => ({
+      ...e,
+      pixel_id: e.pixel_id ?? config?.pixelId ?? null,
+      // Purchase: as UTMs da venda (o que o checkout recebeu). PageView e
+      // InitiateCheckout: as da visita que disparou o evento. (TRACK 3.0)
+      utm: (e.sale_id && utms.bySale.get(e.sale_id)) || (session_id && utms.bySession.get(session_id)) || null,
+    }));
     return { summary, events };
+  }
+
+  /**
+   * UTMs das visitas e vendas da lista: uma consulta para cada, só com os ids
+   * da página. Linha sem nenhuma UTM vira null. A venda é buscada pelo id sem
+   * filtrar a área: a de teste do A/B muda de área depois do envio.
+   */
+  private async utmsFor(workspaceId: string, rows: Array<{ session_id?: string | null; sale_id?: string | null }>) {
+    const client = this.supabase.getClient();
+    const sessionIds = [...new Set(rows.map((r) => r.session_id).filter((v): v is string => !!v))];
+    const saleIds = [...new Set(rows.map((r) => r.sale_id).filter((v): v is string => !!v))];
+    const cols = 'utm_source, utm_medium, utm_campaign, utm_content, utm_term';
+
+    const [sessions, sales] = await Promise.all([
+      sessionIds.length
+        ? client.from('tracking_sessions').select(`session_id, ${cols}`).eq('workspace_id', workspaceId).in('session_id', sessionIds)
+        : Promise.resolve({ data: [] as any[], error: null }),
+      saleIds.length
+        ? client.from('sales').select(`id, ${cols}`).in('id', saleIds)
+        : Promise.resolve({ data: [] as any[], error: null }),
+    ]);
+    if (sessions.error) this.logger.warn(`UTMs das visitas: ${sessions.error.message}`);
+    if (sales.error) this.logger.warn(`UTMs das vendas: ${sales.error.message}`);
+
+    const pick = (r: any): EventUtm | null => {
+      const u: EventUtm = {
+        source: r.utm_source ?? null,
+        medium: r.utm_medium ?? null,
+        campaign: r.utm_campaign ?? null,
+        content: r.utm_content ?? null,
+        term: r.utm_term ?? null,
+      };
+      return Object.values(u).some(Boolean) ? u : null;
+    };
+    const bySession = new Map<string, EventUtm>();
+    for (const r of (sessions.data ?? []) as any[]) {
+      const u = pick(r);
+      if (u) bySession.set(r.session_id, u);
+    }
+    const bySale = new Map<string, EventUtm>();
+    for (const r of (sales.data ?? []) as any[]) {
+      const u = pick(r);
+      if (u) bySale.set(r.id, u);
+    }
+    return { bySession, bySale };
   }
 
   /**

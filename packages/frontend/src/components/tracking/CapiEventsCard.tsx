@@ -8,10 +8,33 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { CircleCheck, CircleDashed, FileJson, RefreshCw, XCircle } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import { errorMessage } from '@/lib/utils';
-import { useCapiEvents, useCapiSettings } from '@/hooks/useCapi';
+import { useCapiEvents, useCapiSettings, type CapiEventUtm } from '@/hooks/useCapi';
 import { CapiPayloadDialog } from '@/components/integrations/CapiPayloadDialog';
 
 const EVENTS = ['PageView', 'InitiateCheckout', 'Purchase'] as const;
+
+const UTM_FIELDS: Array<[keyof CapiEventUtm, string]> = [
+  ['source', 'source'],
+  ['medium', 'medium'],
+  ['campaign', 'campaign'],
+  ['content', 'content'],
+  ['term', 'term'],
+];
+
+/** As UTMs do anúncio, uma por linha; o valor inteiro fica no title. */
+function UtmCell({ utm }: { utm: CapiEventUtm | null }) {
+  if (!utm) return <span className="text-xs text-muted-foreground/60">Sem UTM</span>;
+  return (
+    <dl className="grid max-w-[320px] grid-cols-[auto_1fr] gap-x-2 text-xs leading-5">
+      {UTM_FIELDS.filter(([key]) => utm[key]).map(([key, label]) => (
+        <div key={key} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="truncate font-mono text-foreground" title={utm[key] ?? undefined}>{utm[key]}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /**
  * Últimos envios à API de Conversões do Meta, com o payload de cada um. A
@@ -76,6 +99,7 @@ export function CapiEventsCard() {
                   <TableHead>Evento</TableHead>
                   <TableHead>Situação</TableHead>
                   <TableHead>Quando</TableHead>
+                  <TableHead>UTMs do anúncio</TableHead>
                   <TableHead>Pixel</TableHead>
                   <TableHead className="w-0"><span className="sr-only">Payload</span></TableHead>
                 </TableRow>
@@ -101,6 +125,9 @@ export function CapiEventsCard() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                       {formatDistanceToNow(new Date(e.created_at), { addSuffix: true, locale: ptBR })}
+                    </TableCell>
+                    <TableCell className="py-2">
+                      <UtmCell utm={e.utm} />
                     </TableCell>
                     <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground" title={e.error ?? undefined}>
                       {e.pixel_id ?? '—'}
