@@ -19,6 +19,7 @@ import {
   Package,
   FlaskConical,
   Radar,
+  Gauge,
 } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -35,6 +36,7 @@ const navItems = [
   { to: '/ab-test', icon: FlaskConical, label: 'Teste A/B' },
   { to: '/financial', icon: DollarSign, label: 'Financeiro' },
   { to: '/rules', icon: Zap, label: 'Regras' },
+  { to: '/usage', icon: Gauge, label: 'Uso e limites' },
   { to: '/settings', icon: Settings, label: 'Configurações' },
 ];
 

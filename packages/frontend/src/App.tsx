@@ -62,6 +62,7 @@ const AbTest = lazyWithReload(() => import("./pages/AbTest"));
 const PixelsPages = lazyWithReload(() => import("./pages/PixelsPages"));
 const Settings = lazyWithReload(() => import("./pages/Settings"));
 const Financial = lazyWithReload(() => import("./pages/Financial"));
+const UsageLimits = lazyWithReload(() => import("./pages/UsageLimits"));
 const Rules = lazyWithReload(() => import("./pages/Rules"));
 const Tracking = lazyWithReload(() => import("./pages/Tracking"));
 const Terms = lazyWithReload(() => import("./pages/Terms"));
@@ -135,6 +136,7 @@ const App = () => (
                         <Route path="/ab-test" element={<ProtectedRoute><AbTest /></ProtectedRoute>} />
                         <Route path="/pixels" element={<ProtectedRoute><PixelsPages /></ProtectedRoute>} />
                         <Route path="/financial" element={<ProtectedRoute><Financial /></ProtectedRoute>} />
+                        <Route path="/usage" element={<ProtectedRoute><UsageLimits /></ProtectedRoute>} />
                         <Route path="/rules" element={<ProtectedRoute><Rules /></ProtectedRoute>} />
                         <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
 

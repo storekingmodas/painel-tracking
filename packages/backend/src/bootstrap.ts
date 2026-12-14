@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module';
+import { ServerCallsService } from './modules/usage/server-calls.service';
 
 /**
  * Montagem da aplicação, compartilhada pelo servidor local (main.ts) e pela
@@ -32,6 +33,17 @@ export async function createApp(): Promise<NestFastifyApplication> {
   app.setGlobalPrefix('api', { exclude: ['health'] });
 
   const fastify = app.getHttpAdapter().getInstance();
+
+  // Tela "Uso e limites": cada requisição aqui é uma invocação da função da
+  // Vercel. Só conta em produção, para o desenvolvimento local não inflar o
+  // número. (TRACK 3.0)
+  if (process.env.VERCEL) {
+    const serverCalls = app.get(ServerCallsService);
+    fastify.addHook('onRequest', (request: any, _reply: any, done: () => void) => {
+      serverCalls.record(request.url);
+      done();
+    });
+  }
 
   fastify.addHook('onSend', (_request: any, reply: any, _payload: any, done: () => void) => {
     reply.header('X-Content-Type-Options', 'nosniff');

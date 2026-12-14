@@ -21,6 +21,7 @@
     "@nestjs/schedule": "^4.1.0",
     "@nestjs/throttler": "^6.5.0",
     "@supabase/supabase-js": "^2.95.3",
+    "@vercel/functions": "^3.13.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "csv-parse": "^5.6.0",

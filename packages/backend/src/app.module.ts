@@ -29,8 +29,11 @@ import { AbCheckoutModule } from './modules/ab-checkout/ab-checkout.module';
 const RATE_LIMIT_TTL_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 60;
 
+import { UsageModule } from './modules/usage/usage.module';
+
 @Module({
   imports: [
+    UsageModule,
     // Local: o .env do backend, ou o .env.local da raiz (o mesmo que o
     // frontend lê). Na Vercel nenhum existe e valem as variáveis do projeto.
     ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../../.env.local'] }),
