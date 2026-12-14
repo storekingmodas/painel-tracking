@@ -499,7 +499,29 @@ export class LiveMetricsService {
     userId: string,
     workspaceId?: string,
   ): Promise<number> {
-    if (!workspaceId) return 0;
+    if (!workspaceId) {
+      // "Todos os nichos": a alíquota é a da conta de anúncios (a Meta cobra
+      // a mesma de todo mundo), repetida em cada área. Vale a que mais se
+      // repete entre as áreas que a preencheram — área sem valor não puxa a 0.
+      const { data, error } = await this.supabase
+        .getClient()
+        .from('workspaces')
+        .select('ad_spend_tax_percentage')
+        .eq('user_id', userId);
+      if (error) {
+        this.logger.warn(`[getAdSpendTaxPercentage:all] ${error.message}`);
+        return 0;
+      }
+      const counts = new Map<number, number>();
+      for (const row of data ?? []) {
+        const v = Number((row as any).ad_spend_tax_percentage ?? 0);
+        if (v > 0) counts.set(v, (counts.get(v) ?? 0) + 1);
+      }
+      let best = 0;
+      let bestCount = 0;
+      for (const [v, n] of counts) if (n > bestCount) { best = v; bestCount = n; }
+      return best;
+    }
     const { data, error } = await this.supabase
       .getClient()
       .from('workspaces')
@@ -600,12 +622,14 @@ export class LiveMetricsService {
         const fbCampaignIds = data.campaigns.map((c) => c.facebook_campaign_id);
         const { data: existing } = await client
           .from('campaigns')
-          .select('id, facebook_campaign_id')
+          .select('id, facebook_campaign_id, workspace_id')
           .eq('user_id', userId)
           .in('facebook_campaign_id', fbCampaignIds);
 
+        const campaignWs = new Map<string, string | null>();
         for (const row of existing || []) {
           campaignIdMap.set(row.facebook_campaign_id, row.id);
+          campaignWs.set(row.facebook_campaign_id, (row as any).workspace_id ?? null);
         }
 
         const rows = data.campaigns.map((c) => {
@@ -614,7 +638,8 @@ export class LiveMetricsService {
           return {
             id,
             user_id: userId,
-            workspace_id: workspaceId,
+            // "Todos os nichos" não sabe o nicho: mantém o que já estava.
+            workspace_id: workspaceId ?? campaignWs.get(c.facebook_campaign_id) ?? null,
             facebook_campaign_id: c.facebook_campaign_id,
             name: c.name,
             status: c.status?.toLowerCase() === 'active' ? 'active' : 'paused',
@@ -657,12 +682,14 @@ export class LiveMetricsService {
         const fbAdSetIds = data.adSets.map((as) => as.facebookAdSetId);
         const { data: existingAdSets } = await client
           .from('ad_sets')
-          .select('id, facebook_adset_id')
+          .select('id, facebook_adset_id, workspace_id')
           .eq('user_id', userId)
           .in('facebook_adset_id', fbAdSetIds);
 
+        const adSetWs = new Map<string, string | null>();
         for (const row of existingAdSets || []) {
           adSetIdMap.set(row.facebook_adset_id, row.id);
+          adSetWs.set(row.facebook_adset_id, (row as any).workspace_id ?? null);
         }
 
         const rows = data.adSets
@@ -673,7 +700,7 @@ export class LiveMetricsService {
             return {
               id,
               user_id: userId,
-              workspace_id: workspaceId,
+              workspace_id: workspaceId ?? adSetWs.get(as.facebookAdSetId) ?? null,
               facebook_adset_id: as.facebookAdSetId,
               campaign_id: campaignIdMap.get(as.facebookCampaignId)!,
               name: as.name,
@@ -715,13 +742,15 @@ export class LiveMetricsService {
         const fbAdIds = data.ads.map((ad) => ad.facebookAdId);
         const { data: existingAds } = await client
           .from('ads')
-          .select('id, facebook_ad_id')
+          .select('id, facebook_ad_id, workspace_id')
           .eq('user_id', userId)
           .in('facebook_ad_id', fbAdIds);
 
         const adIdMap = new Map<string, string>();
+        const adWs = new Map<string, string | null>();
         for (const row of existingAds || []) {
           adIdMap.set(row.facebook_ad_id, row.id);
+          adWs.set(row.facebook_ad_id, (row as any).workspace_id ?? null);
         }
 
         const rows = data.ads
@@ -729,7 +758,7 @@ export class LiveMetricsService {
           .map((ad) => ({
             id: adIdMap.get(ad.facebookAdId) || randomUUID(),
             user_id: userId,
-            workspace_id: workspaceId,
+            workspace_id: workspaceId ?? adWs.get(ad.facebookAdId) ?? null,
             facebook_ad_id: ad.facebookAdId,
             ad_set_id: adSetIdMap.get(ad.facebookAdSetId)!,
             name: ad.name,

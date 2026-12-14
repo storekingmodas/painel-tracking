@@ -34,7 +34,26 @@ async function getAuthHeaders(includeContentType: boolean): Promise<Record<strin
   };
 }
 
+/**
+ * "Todos os nichos" (activeWorkspaceId = 'all'). Leitura: some com o
+ * workspace_id da URL, e o backend soma todas as áreas. Escrita: nunca vai
+ * ao servidor — gravar exige saber em qual nicho.
+ */
+const ALL_AREAS_PARAM = /([?&])workspace_id=all(&|$)/;
+
+function scopeAllAreas(path: string, options: RequestInit): string {
+  const method = (options.method ?? 'GET').toUpperCase();
+  const inUrl = ALL_AREAS_PARAM.test(path);
+  const inBody = typeof options.body === 'string' && /"workspace_id"\s*:\s*"all"/.test(options.body);
+  if (method !== 'GET' && (inUrl || inBody)) {
+    throw Object.assign(new Error('Escolha um nicho no menu para fazer esta alteração.'), { status: 400, body: {} });
+  }
+  if (!inUrl) return path;
+  return path.replace(ALL_AREAS_PARAM, (_m, sep, tail) => (tail ? sep : '')).replace(/\?$/, '');
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  path = scopeAllAreas(path, options);
   const hasBody = options.body !== undefined;
   const headers = await getAuthHeaders(hasBody);
   const response = await fetch(`${API_URL}${path}`, {

@@ -10,6 +10,7 @@ import { useImpersonation } from '@/contexts/ImpersonationContext';
 import { ExpiredAccessModal } from '@/components/ExpiredAccessModal';
 import { WorkspaceSync } from '@/components/WorkspaceSync';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { NeedsAreaGate } from '@/components/NeedsArea';
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -82,7 +83,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         </div>
 
         {/* Page Content */}
-        <main className={cn("p-4 lg:px-8 lg:pb-8 lg:pt-[84px]", isImpersonating && "pt-14 lg:pt-[120px]")}>{children}</main>
+        <main className={cn("p-4 lg:px-8 lg:pb-8 lg:pt-[84px]", isImpersonating && "pt-14 lg:pt-[120px]")}><NeedsAreaGate>{children}</NeedsAreaGate></main>
       </div>
     </div>
   );

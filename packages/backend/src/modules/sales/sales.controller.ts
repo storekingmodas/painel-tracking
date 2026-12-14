@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../../common/guards/auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { SalesService, SalesFilters } from './sales.service';
@@ -63,9 +63,7 @@ export class SalesController {
     @CurrentUser('id') userId: string,
     @Query('workspace_id') workspaceId?: string,
   ) {
-    if (!workspaceId) {
-      throw new BadRequestException('workspace_id is required');
-    }
+    // Sem workspace_id = "Todos os nichos": lista de todas as áreas.
     return this.salesService.getDistinctProductNames(userId, workspaceId);
   }
 
@@ -75,9 +73,7 @@ export class SalesController {
     @CurrentUser('id') userId: string,
     @Query('workspace_id') workspaceId?: string,
   ) {
-    if (!workspaceId) {
-      throw new BadRequestException('workspace_id is required');
-    }
+    // Sem workspace_id = "Todos os nichos": lista de todas as áreas.
     return this.salesService.getCampaignOptions(userId, workspaceId);
   }
 }

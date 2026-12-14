@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useWorkspaceContext } from '@/contexts/WorkspaceContext';
+import { useWorkspaceContext, ALL_AREAS } from '@/contexts/WorkspaceContext';
 import { useWorkspaces } from '@/hooks/useWorkspaces';
 import { usePlanUsage } from '@/hooks/usePlanUsage';
 import { api } from '@/lib/api';
@@ -71,7 +71,7 @@ export function WorkspaceSwitcher({ collapsed, variant = 'sidebar' }: WorkspaceS
   };
 
   const handleDelete = async () => {
-    if (!activeWorkspaceId) return;
+    if (!activeWorkspaceId || activeWorkspaceId === ALL_AREAS) return;
     setDeleting(true);
     await deleteWorkspace(activeWorkspaceId);
     setShowDeleteConfirm(false);
@@ -79,7 +79,7 @@ export function WorkspaceSwitcher({ collapsed, variant = 'sidebar' }: WorkspaceS
   };
 
   const handleRename = async () => {
-    if (!activeWorkspaceId || !editName.trim()) return;
+    if (!activeWorkspaceId || activeWorkspaceId === ALL_AREAS || !editName.trim()) return;
     setSaving(true);
     const ok = await updateWorkspace(activeWorkspaceId, editName.trim());
     if (ok) setEditingName(false);
@@ -148,6 +148,9 @@ export function WorkspaceSwitcher({ collapsed, variant = 'sidebar' }: WorkspaceS
                   <SelectValue placeholder="Selecionar área" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value={ALL_AREAS} className="text-xs font-medium">
+                    Todos os nichos
+                  </SelectItem>
                   {selectableAreas(workspaces, activeWorkspaceId).map((ws) => (
                     <SelectItem key={ws.id} value={ws.id} className="text-xs">
                       {ws.name}
@@ -157,7 +160,7 @@ export function WorkspaceSwitcher({ collapsed, variant = 'sidebar' }: WorkspaceS
               </Select>
             ) : null}
 
-            {activeWorkspaceId && workspaces.length > 0 && (
+            {activeWorkspaceId && activeWorkspaceId !== ALL_AREAS && workspaces.length > 0 && (
               <>
                 <Button
                   size="icon"
@@ -260,6 +263,9 @@ export function WorkspaceSwitcher({ collapsed, variant = 'sidebar' }: WorkspaceS
             <SelectValue placeholder="Selecionar área" />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value={ALL_AREAS} className="text-xs font-medium">
+              Todos os nichos
+            </SelectItem>
             {selectableAreas(workspaces, activeWorkspaceId).map((ws) => (
               <SelectItem key={ws.id} value={ws.id} className="text-xs">
                 {ws.name}

@@ -459,20 +459,19 @@ export class SalesService {
    * tela usava a lista ao vivo do Facebook, que traz o id do Facebook (nunca
    * casava) e custava chamadas à Graph API a cada abertura. (Vindo do TRACK 3.0.)
    */
-  async getCampaignOptions(userId: string, workspaceId: string): Promise<{ id: string; name: string }[]> {
-    const { data, error } = await this.supabase
+  async getCampaignOptions(userId: string, workspaceId?: string): Promise<{ id: string; name: string }[]> {
+    let query = this.supabase
       .getClient()
       .from('campaigns')
       .select('id, name')
-      .eq('user_id', userId)
-      .eq('workspace_id', workspaceId)
-      .order('name', { ascending: true })
-      .limit(2000);
+      .eq('user_id', userId);
+    if (workspaceId) query = query.eq('workspace_id', workspaceId);
+    const { data, error } = await query.order('name', { ascending: true }).limit(2000);
     if (error) throw new Error(error.message);
     return (data ?? []) as { id: string; name: string }[];
   }
 
-  async getDistinctProductNames(userId: string, workspaceId: string): Promise<string[]> {
+  async getDistinctProductNames(userId: string, workspaceId?: string): Promise<string[]> {
     const client = this.supabase.getClient();
     const PAGE = 1000; // PostgREST default cap; iterate until exhausted.
     const set = new Set<string>();
@@ -480,11 +479,12 @@ export class SalesService {
 
     while (from < 50_000) {
       const to = from + PAGE - 1;
-      const { data, error } = await client
+      let base = client
         .from('sales')
         .select('product_name')
-        .eq('user_id', userId)
-        .eq('workspace_id', workspaceId)
+        .eq('user_id', userId);
+      if (workspaceId) base = base.eq('workspace_id', workspaceId);
+      const { data, error } = await base
         .not('product_name', 'is', null)
         .order('product_name', { ascending: true })
         .range(from, to);

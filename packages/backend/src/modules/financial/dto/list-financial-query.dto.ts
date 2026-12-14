@@ -1,8 +1,10 @@
 import { IsOptional, IsString, IsUUID } from 'class-validator';
 
 export class ListFinancialQueryDto {
+  /** Ausente = "Todos os nichos": soma todas as áreas da usuária. */
+  @IsOptional()
   @IsUUID()
-  workspace_id!: string;
+  workspace_id?: string;
 
   @IsOptional()
   @IsString()

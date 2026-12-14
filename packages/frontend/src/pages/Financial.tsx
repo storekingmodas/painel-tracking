@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useFinancialEntries } from '@/hooks/useFinancialEntries';
+import { useWorkspaceContext } from '@/contexts/WorkspaceContext';
 import { useFinancialSummary } from '@/hooks/useFinancialSummary';
 import { useCompanyCosts } from '@/hooks/useCompanyCosts';
 import { TrendingUp, DollarSign, Receipt, PiggyBank, Megaphone, Download, Landmark } from 'lucide-react';
@@ -47,6 +48,7 @@ export default function Financial() {
   // Importing copies one month into another, and tax is written to a single
   // month — both only make sense on a month view.
   const isMonthView = periodMode === 'month';
+  const { isAllAreas } = useWorkspaceContext();
   const resolveRefMonth = () => periodToEntryMonth(selectedPeriod);
 
   const { entries, loading: entriesLoading, addEntry, updateEntry, removeEntry, importFromMonth } = useFinancialEntries(range);
@@ -167,6 +169,13 @@ export default function Financial() {
             </Select>
           </div>
         </div>
+
+        {isAllAreas && (
+          <p className="rounded-xl border border-foreground/10 bg-foreground/[0.03] px-4 py-3 text-xs text-muted-foreground">
+            Você está vendo <strong className="text-foreground">todos os nichos somados</strong>. Para lançar,
+            editar ou importar custos, escolha um nicho no menu.
+          </p>
+        )}
 
         {/* Summary Cards */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">

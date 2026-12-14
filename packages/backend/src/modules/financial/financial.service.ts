@@ -49,7 +49,7 @@ export class FinancialService {
 
   async getSummary(
     userId: string,
-    workspaceId: string,
+    workspaceId: string | undefined,
     range?: { referenceMonth?: string; from?: string; to?: string },
   ): Promise<{
     grossRevenue: number;
@@ -57,7 +57,9 @@ export class FinancialService {
     adSpendTax: number;
     adSpendTaxPercentage: number;
   }> {
-    await this.verifyWorkspaceOwnership(workspaceId, userId);
+    // Sem área = "Todos os nichos": as consultas abaixo já somam tudo da
+    // usuária quando recebem workspace nulo.
+    if (workspaceId) await this.verifyWorkspaceOwnership(workspaceId, userId);
 
     const client = this.supabase.getClient();
 
@@ -84,7 +86,7 @@ export class FinancialService {
     const fetchGrossRevenue = () =>
       client.rpc('dashboard_metrics', {
         p_user_id: userId,
-        p_workspace_id: workspaceId,
+        p_workspace_id: workspaceId ?? null,
         p_from: from ? toStartOfDayUTC(from) : null,
         p_to: to ? toExclusiveEndDate(to) : null,
         p_checkout_ids: null,
@@ -131,21 +133,21 @@ export class FinancialService {
 
   async list(
     userId: string,
-    workspaceId: string,
+    workspaceId: string | undefined,
     range?: { referenceMonth?: string; from?: string; to?: string },
   ) {
-    if (!workspaceId) {
-      throw new BadRequestException('workspace_id is required');
-    }
-
-    await this.verifyWorkspaceOwnership(workspaceId, userId);
-
     let query = this.supabase
       .getClient()
       .from('financial_entries')
       .select('id, type, name, amount, reference_month')
-      .eq('workspace_id', workspaceId)
+      .eq('user_id', userId)
       .order('created_at', { ascending: true });
+
+    // Sem área = "Todos os nichos": os lançamentos de todas as áreas dela.
+    if (workspaceId) {
+      await this.verifyWorkspaceOwnership(workspaceId, userId);
+      query = query.eq('workspace_id', workspaceId);
+    }
 
     // Entries are stamped with the first day of their month, so a year view is
     // just a bounded range over the same column.
