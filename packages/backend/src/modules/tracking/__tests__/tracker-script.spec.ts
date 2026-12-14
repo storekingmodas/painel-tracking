@@ -242,6 +242,23 @@ describe('tracker.js', () => {
       expect(new URL(href).searchParams.getAll('sck')).toEqual([`stl_${sidOf(page)}`]);
     });
 
+    it('descarta marcacao do Meta sem preencher ({{placement}}): nem grava, nem vai ao checkout', async () => {
+      const page = loadPage(
+        'https://www.loja.com.br/oferta?utm_source=%7B%7Bsite_source_name%7D%7D&utm_medium={{adset.name}}&utm_content=120247718019140138&src=ig|feed',
+        '<a id="buy" href="https://pay.kiwify.com.br/abc">Comprar</a>',
+      );
+      await ready(page);
+      const url = new URL((page.dom.window.document.getElementById('buy') as HTMLAnchorElement).href);
+      expect(url.searchParams.get('utm_source')).toBeNull();
+      expect(url.searchParams.get('utm_medium')).toBeNull();
+      expect(url.searchParams.get('utm_content')).toBe('120247718019140138');
+      expect(url.searchParams.get('src')).toBe('ig|feed');
+      const pv = events(page)[0];
+      expect(pv.utm_source).toBeFalsy();
+      expect(pv.utm_medium).toBeFalsy();
+      expect(pv.utm_content).toBe('120247718019140138');
+    });
+
     it('leva todos os parametros da chegada, nao so as UTMs', async () => {
       const page = loadPage(
         'https://www.loja.com.br/oferta?utm_source=fb&src=anuncio7&xcod=abc&fbclid=IwAR0&cupom=PROMO',

@@ -55,9 +55,13 @@ export interface CollectBatch {
   events: CollectEvent[];
 }
 
+/** Marcação do Meta sem preencher ({{placement}}...): não é dado. */
+const RAW_PLACEHOLDER = /\{\{|%7B%7B/i;
+
 function text(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
+  if (RAW_PLACEHOLDER.test(trimmed)) return null;
   return trimmed ? trimmed.slice(0, max) : null;
 }
 

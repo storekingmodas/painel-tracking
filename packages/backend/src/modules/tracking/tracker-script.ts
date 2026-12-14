@@ -62,6 +62,9 @@ const SOURCE = `(function (w, d) {
   var URL_IN_TEXT = /https?:\\/\\/[^\\s'"<>()]+/g;
   var URL_ATTRS = ['onclick', 'data-href', 'data-url', 'data-link', 'formaction'];
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  // Marcação do Meta que veio sem preencher ({{site_source_name}}, {{placement}}...):
+  // acontece no app do Instagram no iPhone. Não é dado; é descartada.
+  var RAW = /\\{\\{|%7B%7B/i;
 
   function uuid() {
     var c = w.crypto, h = '', i, b;
@@ -115,7 +118,7 @@ const SOURCE = `(function (w, d) {
     var out = {}, found = false, i, v;
     for (i = 0; i < PARAMS.length; i++) {
       v = urlParam(location.search, PARAMS[i]);
-      if (v && v.indexOf('stl_') !== 0) { out[PARAMS[i]] = v; found = true; }
+      if (v && v.indexOf('stl_') !== 0 && !RAW.test(v)) { out[PARAMS[i]] = v; found = true; }
     }
     if (found) {
       setCookie('_stl_utm', JSON.stringify(out), UTM_TTL);
@@ -128,7 +131,7 @@ const SOURCE = `(function (w, d) {
     var pairs = location.search.replace(/^\\?/, '').split('&'), keep = [], i, k;
     for (i = 0; i < pairs.length; i++) {
       k = pairs[i].split('=')[0];
-      if (k && pairs[i].indexOf('=stl_') < 0) keep.push(pairs[i]);
+      if (k && pairs[i].indexOf('=stl_') < 0 && !RAW.test(pairs[i])) keep.push(pairs[i]);
     }
     if (keep.length) {
       var qs = keep.join('&').slice(0, 1500);
